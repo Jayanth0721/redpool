@@ -160,11 +160,35 @@ def _project(body: Any, tree: dict[str, Any]) -> Any:
     return result
 
 
+def _project_collection(body: dict[str, Any], tree: dict[str, Any]) -> dict[str, Any]:
+    """Project a resource collection onto selected member properties.
+
+    The collection wrapper (@odata.*, Name, Members, Members@odata.count, etc.) is
+    preserved. Each member in the Members array is projected individually using
+    the same selection tree. If "Members" itself is in the selection tree, the
+    collection is returned unchanged (the caller explicitly selected the wrapper).
+    """
+    if "Members" in tree:
+        return body
+
+    result = dict(body)
+    members = body.get("Members")
+    if isinstance(members, list):
+        result["Members"] = [
+            _project(member, tree) if isinstance(member, dict) else member
+            for member in members
+        ]
+    return result
+
+
 def _apply_select(body: Any, path: str) -> Any:
     """Honor ``$select`` by projecting selected properties recursively.
 
     ``@odata.*`` annotations are always kept at each object level.
     A body with no ``$select`` (or a non-dict body) is returned unchanged.
+
+    For resource collections (bodies with a ``Members`` list), the selection is
+    applied to each member resource instead of to the collection wrapper.
     """
     if not isinstance(body, dict) or "?" not in path:
         return body
@@ -181,6 +205,9 @@ def _apply_select(body: Any, path: str) -> Any:
 
     if not tree:
         return body
+
+    if isinstance(body.get("Members"), list):
+        return _project_collection(body, tree)
 
     return _project(body, tree)
 

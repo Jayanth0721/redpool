@@ -81,9 +81,13 @@ def test_select_on_rewritten_collection_matches_unfiltered_document():
         "/redfish/v1/Systems/1/PCIeDevices?$select=Name", _hpe_client(seen)
     )
     assert status == 200 and norm == "normalized"
-    assert "Members" not in body
+    # $select on a collection now projects member properties while keeping
+    # the collection wrapper (Members, Members@odata.count, @odata.*, Name).
+    assert "Members" in body
+    assert body["Members"] == full["Members"]
     assert body["Name"] == full["Name"]
     assert body["@odata.type"] == full["@odata.type"]
+    assert body["@odata.id"] == full["@odata.id"]
     # The query does not reach the BMC on the rewritten path.
     assert not any("?" in p for p in seen)
 
@@ -98,9 +102,13 @@ def test_query_string_does_not_skip_hpe_smartstorage_rewrite():
     # Served by the HPE SmartStorage rewrite, not by the BMC's native Storage.
     assert any(p.startswith("/redfish/v1/Systems/1/SmartStorage") for p in seen)
     assert not any(p.startswith("/redfish/v1/Systems/1/Storage") for p in seen)
-    assert set(body) - {k for k in body if k.startswith("@odata.")} == {"Members"}
+    # $select=Members preserves the collection wrapper (including Members).
+    # The rewritten response may not have Members, but the selection explicitly
+    # requesting Members returns the collection as-is.
+    assert "Members" in body
     assert body["Members"] == full["Members"]
     assert body["@odata.type"] == full["@odata.type"]
+    assert body["@odata.id"] == full["@odata.id"]
 
 
 def test_rewritten_get_passes_upstream_headers():
